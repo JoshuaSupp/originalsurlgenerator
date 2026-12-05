@@ -813,16 +813,16 @@
         103: "34", // Spin X -> Wheel
       };
 
-      // New games: served from /originals/{env}/{slug}/index.html
+      // New games: served from /originals/{env}/{gameId}/index.html
       const NEW_GAMES = {
-        new_mines: { slug: "32", gameId: "32" },
-        new_tower: { slug: "55", gameId: "55" },
-        new_dice: { slug: "dice", gameId: "57" },
-        new_crash: { slug: "crash", gameId: "70" },
-        new_limbo: { slug: "limbo", gameId: "56" },
-        new_keno: { slug: "keno", gameId: "58" },
-        new_wheel: { slug: "wheel", gameId: "34" },
-        new_roulette: { slug: "roulette", gameId: "71" },
+        new_mines: { gameId: "32" },
+        new_tower: { gameId: "55" },
+        new_dice: { gameId: "57" },
+        new_crash: { gameId: "70" },
+        new_limbo: { gameId: "56" },
+        new_keno: { gameId: "58" },
+        new_wheel: { gameId: "34" },
+        new_roulette: { gameId: "71" },
         new_aztecman: { gameId: "1", fast: true },
         new_followthearrow: { gameId: "2", fast: true },
         new_galaxygrab: { gameId: "3", fast: true },
@@ -836,7 +836,7 @@
           const gameEnv = newGame.testOnly ? "test" : env;
           return `https://game.exagaming.com/fast/${gameEnv}/${newGame.gameId}/index.html?${params.toString()}`;
         }
-        return `https://game.exagaming.com/originals/${env}/${newGame.slug}/index.html?${params.toString()}`;
+        return `https://game.exagaming.com/originals/${env}/${newGame.gameId}/index.html?${params.toString()}`;
       }
 
       // Searchable Game ID picker backed by the hidden #gameId select
@@ -1170,7 +1170,7 @@
               newParams.set("token", token);
               newParams.set("lang", lang);
               if (themeoperator) {
-                newParams.set("themeoperator", themeoperator);
+                newParams.set("themeOperator", themeoperator);
               }
               const output = document.getElementById("urlOutput");
               output.textContent = getNewGameUrl(newGame, env, newParams);
@@ -1231,7 +1231,7 @@
             params.set("lang", lang);
 
             if (themeoperator) {
-              params.set("themeoperator", themeoperator);
+              params.set("themeOperator", themeoperator);
             }
 
             const url = `${baseUrl}?${params.toString()}`;
