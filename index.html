@@ -1508,6 +1508,21 @@
             showStatus("balanceStatus", "Error: " + error.message, "error");
           }
         });
+
+      // Persist username across page refreshes (per tab)
+      (function () {
+        const usernameInput = document.getElementById("username");
+        const KEY = "urlgen.username";
+        try {
+          const saved = sessionStorage.getItem(KEY);
+          if (saved) usernameInput.value = saved;
+          usernameInput.addEventListener("input", () => {
+            sessionStorage.setItem(KEY, usernameInput.value);
+          });
+        } catch (e) {
+          // sessionStorage unavailable (e.g. privacy mode); ignore
+        }
+      })();
     </script>
   </body>
 </html>
