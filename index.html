@@ -1429,7 +1429,7 @@
         const themeOperator = source.get("themeOperator");
         if (themeOperator) params.set("themeOperator", themeOperator);
         navigator.clipboard
-          .writeText(params.toString())
+          .writeText("?" + params.toString())
           .then(() => {
             showStatus("urlStatus", "Params copied to clipboard!", "success");
             setTimeout(() => hideStatus("urlStatus"), 2000);
