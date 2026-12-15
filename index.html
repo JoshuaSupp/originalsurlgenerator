@@ -738,6 +738,7 @@
           </button>
           <button class="btn-primary" id="generateBtn">Generate URL</button>
           <button class="btn-secondary" id="copyBtn">Copy URL</button>
+          <button class="btn-secondary" id="copyParamsBtn">Copy Params</button>
           <button class="btn-secondary" id="openBtn">Open URL</button>
           <span class="usercode-display" id="usercodeDisplay">
             <span class="usercode-label">User Code:</span>
@@ -1401,6 +1402,36 @@
           .writeText(output.textContent)
           .then(() => {
             showStatus("urlStatus", "URL copied to clipboard!", "success");
+            setTimeout(() => hideStatus("urlStatus"), 2000);
+          })
+          .catch(() => {
+            showStatus("urlStatus", "Failed to copy", "error");
+          });
+      });
+
+      document.getElementById("copyParamsBtn").addEventListener("click", () => {
+        const output = document.getElementById("urlOutput");
+        if (output.classList.contains("empty")) {
+          showStatus("urlStatus", "Generate a URL first", "error");
+          return;
+        }
+        let source;
+        try {
+          source = new URL(output.textContent.trim()).searchParams;
+        } catch {
+          showStatus("urlStatus", "Could not read the generated URL", "error");
+          return;
+        }
+        const params = new URLSearchParams();
+        for (const key of ["token", "currency", "lang", "operator"]) {
+          params.set(key, source.get(key) ?? "");
+        }
+        const themeOperator = source.get("themeOperator");
+        if (themeOperator) params.set("themeOperator", themeOperator);
+        navigator.clipboard
+          .writeText(params.toString())
+          .then(() => {
+            showStatus("urlStatus", "Params copied to clipboard!", "success");
             setTimeout(() => hideStatus("urlStatus"), 2000);
           })
           .catch(() => {
