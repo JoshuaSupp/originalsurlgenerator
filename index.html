@@ -590,7 +590,7 @@
                 aria-autocomplete="list"
                 autocomplete="off"
                 spellcheck="false"
-                placeholder="Type a game name or ID…"
+                placeholder="Type a game name or any game ID…"
               />
               <svg class="combo-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
               <ul class="combo-list" id="gameList" role="listbox"></ul>
@@ -730,13 +730,10 @@
       <div class="card">
         <label>Generated URL</label>
         <div class="url-output empty" id="urlOutput">
-          Enter username and click "Generate URL"
+          Enter username and click "Launch Game"
         </div>
         <div class="actions">
-          <button class="btn-v2" id="launchApiV2Btn">
-            Launch via Launch URL NEW
-          </button>
-          <button class="btn-primary" id="generateBtn">Generate URL</button>
+          <button class="btn-primary" id="launchApiV2Btn">Launch Game</button>
           <button class="btn-secondary" id="copyBtn">Copy URL</button>
           <button class="btn-secondary" id="copyParamsBtn">Copy Params</button>
           <button class="btn-secondary" id="openBtn">Open URL</button>
@@ -806,14 +803,6 @@
         { id: "105", name: "spankx" },
       ];
 
-      // Map operator-specific game IDs to their real game IDs
-      const OPERATOR_SPECIFIC_GAME_MAP = {
-        100: "57", // Lucky Dice -> Dice
-        101: "70", // Lucky Crash -> Crash
-        102: "71", // Roulette X -> Roulette
-        103: "34", // Spin X -> Wheel
-      };
-
       // New games: served from /originals/{env}/{gameId}/index.html
       const NEW_GAMES = {
         new_mines: { gameId: "32" },
@@ -831,14 +820,6 @@
         new_aviaturbo: { gameId: "54", fast: true },
         new_spankx: { gameId: "105", fast: true },
       };
-
-      function getNewGameUrl(newGame, env, params) {
-        if (newGame.fast) {
-          const gameEnv = newGame.testOnly ? "test" : env;
-          return `https://game.exagaming.com/fast/${gameEnv}/${newGame.gameId}/index.html?${params.toString()}`;
-        }
-        return `https://game.exagaming.com/originals/${env}/${newGame.gameId}/index.html?${params.toString()}`;
-      }
 
       // Searchable Game ID picker backed by the hidden #gameId select
       (function initGameCombo() {
@@ -860,11 +841,35 @@
         const selectedLabel = () =>
           select.options[select.selectedIndex]?.textContent.trim() || "";
 
+        // Any numeric game ID can be launched, even if it isn't listed
+        function customItem(query) {
+          const id = query.trim();
+          if (!/^\d+$/.test(id)) return null;
+          if (items.some((it) => it.label.split(" ")[0] === id)) return null;
+          return { value: id, label: `${id} - Custom game ID`, group: "Custom", custom: true };
+        }
+
+        function addCustomOption(it) {
+          let opt = Array.from(select.options).find((o) => o.value === it.value);
+          if (!opt) {
+            let group = select.querySelector('optgroup[label="Custom"]');
+            if (!group) {
+              group = document.createElement("optgroup");
+              group.label = "Custom";
+              select.prepend(group);
+            }
+            opt = new Option(it.label, it.value);
+            group.appendChild(opt);
+          }
+        }
+
         function render(query) {
           const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
           visible = items.filter((it) =>
             terms.every((t) => it.haystack.includes(t)),
           );
+          const custom = customItem(query);
+          if (custom) visible.unshift(custom);
           list.innerHTML = "";
           if (!visible.length) {
             const li = document.createElement("li");
@@ -909,7 +914,9 @@
             list.appendChild(li);
           });
           setActive(
-            Math.max(0, visible.findIndex((it) => it.value === select.value)),
+            custom
+              ? 0
+              : Math.max(0, visible.findIndex((it) => it.value === select.value)),
           );
         }
 
@@ -962,6 +969,7 @@
         }
 
         function choose(it) {
+          if (it.custom) addCustomOption(it);
           if (select.value !== it.value) {
             select.value = it.value;
             select.dispatchEvent(new Event("change"));
@@ -975,7 +983,14 @@
           open("");
         });
         input.addEventListener("input", () => open(input.value));
-        input.addEventListener("blur", close);
+        input.addEventListener("blur", () => {
+          // Typing a bare game ID and leaving the field selects it
+          const exact = items.find((it) => it.label.split(" ")[0] === input.value.trim());
+          const custom = customItem(input.value);
+          if (custom) return choose(custom);
+          if (exact && exact.value !== select.value) return choose(exact);
+          close();
+        });
         input.addEventListener("keydown", (e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
@@ -1095,163 +1110,13 @@
         el.textContent = "";
       }
 
-      document
-        .getElementById("generateBtn")
-        .addEventListener("click", async () => {
-          const username = document.getElementById("username").value.trim();
-          const env = document.getElementById("env").value;
-          const gameId = document.getElementById("gameId").value;
-          const currency = document.getElementById("currency").value;
-          const lang = document.getElementById("lang").value;
-          const operator = document.getElementById("operator").value.trim();
-          const themeoperator = document.getElementById("themeoperator").value;
-
-          if (!username) {
-            showStatus("tokenStatus", "Please enter a username", "error");
-            hideStatus("urlStatus");
-            return;
-          }
-
-          showStatus("tokenStatus", "Fetching token...", "loading");
-          hideStatus("urlStatus");
-
-          try {
-            const response = await fetch(getLoginUrl(), {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify(getLoginBody(username, currency, lang)),
-            });
-
-            if (!response.ok) {
-              const errorText = await response.text();
-              throw new Error(`HTTP ${response.status}: ${errorText}`);
-            }
-
-            const data = await response.json();
-            const token =
-              data.token || data.accessToken || data.jwt || data.access_token;
-            const userCode =
-              data.userCode ||
-              data.user?.userCode ||
-              data.user?.id ||
-              data.userId ||
-              data.playerId ||
-              "";
-
-            if (!token) {
-              console.log("Login response:", data);
-              throw new Error(
-                "No token field found in response. Check console for full response.",
-              );
-            }
-
-            showStatus("tokenStatus", "Token fetched successfully!", "success");
-
-            const usercodeDisplay = document.getElementById("usercodeDisplay");
-            const usercodeValue = document.getElementById("usercodeValue");
-            if (userCode) {
-              usercodeValue.textContent = userCode;
-              usercodeDisplay.classList.add("show");
-              const balanceUserIdInput =
-                document.getElementById("balanceUserId");
-              if (balanceUserIdInput) balanceUserIdInput.value = userCode;
-            } else {
-              usercodeValue.textContent = "-";
-              usercodeDisplay.classList.remove("show");
-            }
-
-            const newGame = NEW_GAMES[gameId];
-            if (newGame) {
-              const newParams = new URLSearchParams();
-              newParams.set("gameId", newGame.gameId);
-              newParams.set("currency", currency);
-              newParams.set("operator", operator);
-              newParams.set("token", token);
-              newParams.set("lang", lang);
-              if (themeoperator) {
-                newParams.set("themeOperator", themeoperator);
-              }
-              const output = document.getElementById("urlOutput");
-              output.textContent = getNewGameUrl(newGame, env, newParams);
-              output.classList.remove("empty");
-              hideStatus("urlStatus");
-              return;
-            }
-
-            const FAST_PANEL_GAME_IDS = ["1", "2", "3", "4", "54"];
-            const STANDALONE_FAST_GAME_IDS = ["89", "90"];
-            const STANDALONE_ORIGINALS_GAME_IDS = [
-              "30",
-              "33",
-              "90",
-              "93",
-              "95",
-              "96",
-            ];
-
-            // Check if this is an operator-specific game
-            const operatorSpecificGameId = OPERATOR_SPECIFIC_GAME_MAP[gameId]
-              ? gameId
-              : null;
-            // Use the real game ID for panel routing and config
-            const effectiveGameId = operatorSpecificGameId
-              ? OPERATOR_SPECIFIC_GAME_MAP[gameId]
-              : gameId;
-
-            const isFastPanelGame =
-              FAST_PANEL_GAME_IDS.includes(effectiveGameId);
-            const isStandaloneFastGame =
-              STANDALONE_FAST_GAME_IDS.includes(effectiveGameId);
-            const isStandaloneOriginalsGame =
-              STANDALONE_ORIGINALS_GAME_IDS.includes(effectiveGameId);
-
-            let baseUrl;
-            if (isStandaloneFastGame) {
-              baseUrl = `https://game.exagaming.com/fast/${env}/${effectiveGameId}/index.html`;
-            } else if (isStandaloneOriginalsGame) {
-              baseUrl = `https://game.exagaming.com/originals/${env}/${effectiveGameId}/index.html`;
-            } else if (isFastPanelGame) {
-              baseUrl = `https://game.exagaming.com/fast/${env}/panel/${effectiveGameId}/index.html`;
-            } else {
-              baseUrl = `https://game.exagaming.com/originals/${env}/panel/index.html`;
-            }
-
-            const params = new URLSearchParams();
-            if (!isStandaloneFastGame) {
-              params.set("gameId", effectiveGameId);
-            }
-            // Add operatorSpecificGameId for operator-specific games (used only for login)
-            if (operatorSpecificGameId) {
-              params.set("operatorSpecificGameId", operatorSpecificGameId);
-            }
-            params.set("currency", currency);
-            params.set("operator", operator);
-            params.set("token", token);
-            params.set("lang", lang);
-
-            if (themeoperator) {
-              params.set("themeOperator", themeoperator);
-            }
-
-            const url = `${baseUrl}?${params.toString()}`;
-            const output = document.getElementById("urlOutput");
-            output.textContent = url;
-            output.classList.remove("empty");
-
-            hideStatus("urlStatus");
-          } catch (error) {
-            console.error("Token fetch error:", error);
-            showStatus("tokenStatus", "Error: " + error.message, "error");
-          }
-        });
-
       const LAUNCH_API_V2_URLS = {
         test: "https://api-test.ft76exa449849.com/api/v1/game/launch",
         stage: "https://api-stage.ft76exa449849.com/api/v1/game/launch",
         prod: "https://api.ft76exa449849.com/api/v1/game/launch",
       };
+
+      const STAGE_CF_CONNECTING_IP = "185.199.108.153";
 
       async function launchViaApi(launchApiUrl) {
         const username = document.getElementById("username").value.trim();
@@ -1341,9 +1206,14 @@
 
           showStatus("tokenStatus", "Calling launch API...", "loading");
 
+          const launchHeaders = { "Content-Type": "application/json" };
+          if (launchApiUrl === LAUNCH_API_V2_URLS.stage) {
+            launchHeaders["cf-connecting-ip"] = STAGE_CF_CONNECTING_IP;
+          }
+
           const launchResponse = await fetch(launchApiUrl, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: launchHeaders,
             body: JSON.stringify(launchBody),
           });
 
@@ -1395,7 +1265,7 @@
       document.getElementById("copyBtn").addEventListener("click", () => {
         const output = document.getElementById("urlOutput");
         if (output.classList.contains("empty")) {
-          showStatus("urlStatus", "Generate a URL first", "error");
+          showStatus("urlStatus", "Launch a game first", "error");
           return;
         }
         navigator.clipboard
@@ -1412,7 +1282,7 @@
       document.getElementById("copyParamsBtn").addEventListener("click", () => {
         const output = document.getElementById("urlOutput");
         if (output.classList.contains("empty")) {
-          showStatus("urlStatus", "Generate a URL first", "error");
+          showStatus("urlStatus", "Launch a game first", "error");
           return;
         }
         let source;
@@ -1442,7 +1312,7 @@
       document.getElementById("openBtn").addEventListener("click", () => {
         const output = document.getElementById("urlOutput");
         if (output.classList.contains("empty")) {
-          showStatus("urlStatus", "Generate a URL first", "error");
+          showStatus("urlStatus", "Launch a game first", "error");
           return;
         }
         window.open(output.textContent, "_blank");
